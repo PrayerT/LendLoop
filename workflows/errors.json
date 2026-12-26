@@ -1,0 +1,53 @@
+{
+  "name": "LendLoop · Redacted failure log",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Error event",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "0baf3702-4120-4ea4-822c-3cf2d50170a0",
+      "position": [
+        -620,
+        80
+      ]
+    },
+    {
+      "name": "Report run ID only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const run = $input.first().json.execution?.id;\nconst id = String(run ?? 'trigger').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,48);\nconsole.error('LendLoop workflow failed',id);\nreturn [{json:{outcome:'failed',run:id}}];"
+      },
+      "id": "0baf3702-4120-4ea4-822c-3cf2d50170a1",
+      "position": [
+        -350,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "Error event": {
+      "main": [
+        [
+          {
+            "node": "Report run ID only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 100
+  },
+  "pinData": {}
+}

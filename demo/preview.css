@@ -1,0 +1,42 @@
+.preview,
+.preview label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.preview {
+  background: #e5ecdb;
+  padding: 7px 10px;
+}
+.preview b {
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+.preview label {
+  gap: 6px;
+  font-weight: 400;
+}
+.preview button,
+.preview select {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 7px;
+  font-size: 13px;
+}
+@media (max-width: 445px) {
+  .preview {
+    gap: 8px;
+  }
+  .preview button,
+  .preview select {
+    padding: 4px 6px;
+  }
+  .preview b {
+    font-size: 10px;
+  }
+}

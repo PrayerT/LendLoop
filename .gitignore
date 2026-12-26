@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+.convex/
+next-env.d.ts
+*.tsbuildinfo
+*.log
+coverage/
+test-results/
+.DS_Store
+*.sqlite*
+*.pem
+*.key
+.vercel/

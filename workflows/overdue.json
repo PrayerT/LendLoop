@@ -1,0 +1,192 @@
+{
+  "name": "LendLoop · Overdue loan reminders",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Daily at 09 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "0baf3701-4120-4ea4-822c-3cf2d50170a0",
+      "position": [
+        -620,
+        80
+      ]
+    },
+    {
+      "name": "Sign due query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst keyIn = $env.LOOP_IN_SECRET;\nconst keyOut = $env.LOOP_OUT_SECRET;\nif (!keyIn || keyIn.length < 32 || !keyOut || keyOut.length < 32 || keyIn === keyOut) throw new Error('Missing or reused key');\nfunction mac(secret, purpose, at, body) {\n  return crypto.createHmac('sha256', secret).update(['lendloop:v1',purpose,String(at),body].join('\\n')).digest('hex');\n}\nfunction verify(purpose, envelope) {\n  const { at, body, mac: signature } = envelope || {};\n  if (!Number.isSafeInteger(at) || Math.abs(Date.now()-at) > 300000 || typeof body !== 'string' || body.length > 100000 ||\n      typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature)) throw new Error('Malformed or stale envelope');\n  const expected = mac(keyOut, purpose, at, body);\n  if (!crypto.timingSafeEqual(Buffer.from(expected,'hex'), Buffer.from(signature,'hex'))) throw new Error('Invalid signature');\n  return JSON.parse(body);\n}\nfunction sign(purpose, data) {\n  const body = JSON.stringify(data), at = Date.now();\n  return [{json:{at,body,mac:mac(keyIn,purpose,at,body)}}];\n}\nconst value = $input.first().json;\nreturn sign('overdue',{});"
+      },
+      "id": "0baf3701-4120-4ea4-822c-3cf2d50170a1",
+      "position": [
+        -350,
+        80
+      ]
+    },
+    {
+      "name": "Fetch overdue IDs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1800,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL + '/hooks/overdue' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 9000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "0baf3701-4120-4ea4-822c-3cf2d50170a2",
+      "position": [
+        -80,
+        80
+      ]
+    },
+    {
+      "name": "Check and prepare recipient batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst keyIn = $env.LOOP_IN_SECRET;\nconst keyOut = $env.LOOP_OUT_SECRET;\nif (!keyIn || keyIn.length < 32 || !keyOut || keyOut.length < 32 || keyIn === keyOut) throw new Error('Missing or reused key');\nfunction mac(secret, purpose, at, body) {\n  return crypto.createHmac('sha256', secret).update(['lendloop:v1',purpose,String(at),body].join('\\n')).digest('hex');\n}\nfunction verify(purpose, envelope) {\n  const { at, body, mac: signature } = envelope || {};\n  if (!Number.isSafeInteger(at) || Math.abs(Date.now()-at) > 300000 || typeof body !== 'string' || body.length > 100000 ||\n      typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature)) throw new Error('Malformed or stale envelope');\n  const expected = mac(keyOut, purpose, at, body);\n  if (!crypto.timingSafeEqual(Buffer.from(expected,'hex'), Buffer.from(signature,'hex'))) throw new Error('Invalid signature');\n  return JSON.parse(body);\n}\nfunction sign(purpose, data) {\n  const body = JSON.stringify(data), at = Date.now();\n  return [{json:{at,body,mac:mac(keyIn,purpose,at,body)}}];\n}\nconst value = $input.first().json;\nconst batch = verify('overdue:result',value);\nif (!batch.day || !Array.isArray(batch.list) || batch.list.length > 250 || batch.list.some(row=>!row.loan||!row.recipient)) throw new Error('Bad reminder batch');\nreturn sign('reminders',{date:batch.day,loans:batch.list.map(row=>row.loan)});"
+      },
+      "id": "0baf3701-4120-4ea4-822c-3cf2d50170a3",
+      "position": [
+        190,
+        80
+      ]
+    },
+    {
+      "name": "Log one reminder per borrower and loan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1800,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL + '/hooks/reminders' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 9000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "0baf3701-4120-4ea4-822c-3cf2d50170a4",
+      "position": [
+        460,
+        80
+      ]
+    },
+    {
+      "name": "Check reminder receipts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst keyIn = $env.LOOP_IN_SECRET;\nconst keyOut = $env.LOOP_OUT_SECRET;\nif (!keyIn || keyIn.length < 32 || !keyOut || keyOut.length < 32 || keyIn === keyOut) throw new Error('Missing or reused key');\nfunction mac(secret, purpose, at, body) {\n  return crypto.createHmac('sha256', secret).update(['lendloop:v1',purpose,String(at),body].join('\\n')).digest('hex');\n}\nfunction verify(purpose, envelope) {\n  const { at, body, mac: signature } = envelope || {};\n  if (!Number.isSafeInteger(at) || Math.abs(Date.now()-at) > 300000 || typeof body !== 'string' || body.length > 100000 ||\n      typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature)) throw new Error('Malformed or stale envelope');\n  const expected = mac(keyOut, purpose, at, body);\n  if (!crypto.timingSafeEqual(Buffer.from(expected,'hex'), Buffer.from(signature,'hex'))) throw new Error('Invalid signature');\n  return JSON.parse(body);\n}\nfunction sign(purpose, data) {\n  const body = JSON.stringify(data), at = Date.now();\n  return [{json:{at,body,mac:mac(keyIn,purpose,at,body)}}];\n}\nconst value = $input.first().json;\nconst result = verify('reminders:result',value);\nif (result.outcome !== 'ok' || !Number.isInteger(result.logged)) throw new Error('Unconfirmed reminders');\nreturn [{json:{logged:result.logged}}];"
+      },
+      "id": "0baf3701-4120-4ea4-822c-3cf2d50170a5",
+      "position": [
+        730,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "Daily at 09 UTC": {
+      "main": [
+        [
+          {
+            "node": "Sign due query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign due query": {
+      "main": [
+        [
+          {
+            "node": "Fetch overdue IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch overdue IDs": {
+      "main": [
+        [
+          {
+            "node": "Check and prepare recipient batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check and prepare recipient batch": {
+      "main": [
+        [
+          {
+            "node": "Log one reminder per borrower and loan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log one reminder per borrower and loan": {
+      "main": [
+        [
+          {
+            "node": "Check reminder receipts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 100
+  },
+  "pinData": {}
+}

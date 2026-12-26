@@ -1,0 +1,29 @@
+# Single-developer example. Keep isolated. No sample workflows are imported or enabled.
+name: lendloop
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.20
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      TZ: UTC
+      GENERIC_TIMEZONE: UTC
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_SECURE_COOKIE: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_RUNNERS_MODE: internal
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_ON_ERROR: none
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: "false"
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?required}
+      CONVEX_SITE_URL: ${CONVEX_SITE_URL:?required}
+      LOOP_IN_SECRET: ${LOOP_IN_SECRET:?required}
+      LOOP_OUT_SECRET: ${LOOP_OUT_SECRET:?required}
+    volumes:
+      - local-n8n:/home/node/.n8n
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+volumes:
+  local-n8n: {}

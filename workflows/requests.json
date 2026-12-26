@@ -1,0 +1,123 @@
+{
+  "name": "LendLoop · Request notifications",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Request event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "836bc196-e9a6-4d23-9002-36527d83ea00",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-request",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "0baf3700-4120-4ea4-822c-3cf2d50170a0",
+      "position": [
+        -620,
+        80
+      ]
+    },
+    {
+      "name": "Check event and address mock notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst keyIn = $env.LOOP_IN_SECRET;\nconst keyOut = $env.LOOP_OUT_SECRET;\nif (!keyIn || keyIn.length < 32 || !keyOut || keyOut.length < 32 || keyIn === keyOut) throw new Error('Missing or reused key');\nfunction mac(secret, purpose, at, body) {\n  return crypto.createHmac('sha256', secret).update(['lendloop:v1',purpose,String(at),body].join('\\n')).digest('hex');\n}\nfunction verify(purpose, envelope) {\n  const { at, body, mac: signature } = envelope || {};\n  if (!Number.isSafeInteger(at) || Math.abs(Date.now()-at) > 300000 || typeof body !== 'string' || body.length > 100000 ||\n      typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature)) throw new Error('Malformed or stale envelope');\n  const expected = mac(keyOut, purpose, at, body);\n  if (!crypto.timingSafeEqual(Buffer.from(expected,'hex'), Buffer.from(signature,'hex'))) throw new Error('Invalid signature');\n  return JSON.parse(body);\n}\nfunction sign(purpose, data) {\n  const body = JSON.stringify(data), at = Date.now();\n  return [{json:{at,body,mac:mac(keyIn,purpose,at,body)}}];\n}\nconst value = $input.first().json;\nconst event = verify('notice',value.body);\nif (!event.notice || !event.recipient || !Number.isSafeInteger(event.revision) || !['pending','cancelled','approved','declined','returned'].includes(event.status)) throw new Error('Invalid notice');\nreturn sign('receipt',{notice:event.notice});"
+      },
+      "id": "0baf3700-4120-4ea4-822c-3cf2d50170a1",
+      "position": [
+        -350,
+        80
+      ]
+    },
+    {
+      "name": "Log once in recipient inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1800,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL + '/hooks/receipt' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 9000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "0baf3700-4120-4ea4-822c-3cf2d50170a2",
+      "position": [
+        -80,
+        80
+      ]
+    },
+    {
+      "name": "Check acknowledgement",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst keyIn = $env.LOOP_IN_SECRET;\nconst keyOut = $env.LOOP_OUT_SECRET;\nif (!keyIn || keyIn.length < 32 || !keyOut || keyOut.length < 32 || keyIn === keyOut) throw new Error('Missing or reused key');\nfunction mac(secret, purpose, at, body) {\n  return crypto.createHmac('sha256', secret).update(['lendloop:v1',purpose,String(at),body].join('\\n')).digest('hex');\n}\nfunction verify(purpose, envelope) {\n  const { at, body, mac: signature } = envelope || {};\n  if (!Number.isSafeInteger(at) || Math.abs(Date.now()-at) > 300000 || typeof body !== 'string' || body.length > 100000 ||\n      typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature)) throw new Error('Malformed or stale envelope');\n  const expected = mac(keyOut, purpose, at, body);\n  if (!crypto.timingSafeEqual(Buffer.from(expected,'hex'), Buffer.from(signature,'hex'))) throw new Error('Invalid signature');\n  return JSON.parse(body);\n}\nfunction sign(purpose, data) {\n  const body = JSON.stringify(data), at = Date.now();\n  return [{json:{at,body,mac:mac(keyIn,purpose,at,body)}}];\n}\nconst value = $input.first().json;\nconst result = verify('receipt:result',value);\nif (!['logged','duplicate'].includes(result.outcome)) throw new Error('Unconfirmed delivery');\nreturn [{json:{ok:true}}];"
+      },
+      "id": "0baf3700-4120-4ea4-822c-3cf2d50170a3",
+      "position": [
+        190,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "Request event": {
+      "main": [
+        [
+          {
+            "node": "Check event and address mock notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check event and address mock notification": {
+      "main": [
+        [
+          {
+            "node": "Log once in recipient inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log once in recipient inbox": {
+      "main": [
+        [
+          {
+            "node": "Check acknowledgement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 100
+  },
+  "pinData": {}
+}
